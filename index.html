@@ -40,7 +40,7 @@ const FIREBASE_CONFIG={apiKey:"AIzaSyAMfjt7KLZbR6OeZMRui9l5QWrzoRdVBeU",authDoma
 function login(){return new Promise(done=>{
  if(!FIREBASE_CONFIG||!window.firebase){$('#app').innerHTML='<div class="card">'+(FIREBASE_CONFIG?'مفيش نت، حاول تاني.':'البرنامج لسه محتاج إعدادات Firebase.')+'</div>';return}
  firebase.initializeApp(FIREBASE_CONFIG);const auth=firebase.auth();let ok=false;
- auth.onAuthStateChanged(u=>{if(u){if(ok)return;ok=true;const d=firebase.firestore();d.settings({ignoreUndefinedProperties:true,merge:true});
+ auth.onAuthStateChanged(u=>{if(u){if(ok)return;ok=true;const d=firebase.firestore();d.settings({ignoreUndefinedProperties:true,merge:true,cacheSizeBytes:firebase.firestore.CACHE_SIZE_UNLIMITED});
    $('#top').insertAdjacentHTML('beforeend','<button class="lk" id="lo" style="color:inherit">خروج</button>');$('#lo').onclick=()=>auth.signOut().then(()=>location.reload());done(d);return}
   $('#app').innerHTML='<div class="card"><b>دخول السنتر</b><input id="em" type="email" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر"><button class="pr" id="go">دخول</button></div>';
   $('#go').onclick=()=>auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(()=>toast('الإيميل أو كلمة السر غلط'))})})}
@@ -244,9 +244,41 @@ V.adm.draw=()=>{adDraw();const i=$('#mph'),l=$('#tphs');if(document.activeElemen
 document.addEventListener('change',e=>{const k=e.target.dataset.ph;if(!k)return;const v=e.target.value.trim();W(()=>k==='m'?db.doc('settings/main').set({mphone:v}):db.doc('teachers/'+k).update({phone:v})).then(ok=>ok&&toast('اتحفظ الرقم'))});
 const home2=V.home.draw;V.home.draw=()=>{home2();const bad=[];DAYS.forEach(d=>{const L=G.filter(g=>(g.days||[]).includes(d));L.forEach((a,i)=>L.slice(i+1).forEach(b=>{const x=tm(a,d),y=tm(b,d);if(x.t1&&y.t1&&x.t1<y.t2&&y.t1<x.t2&&(a.teacher===b.teacher||a.room&&a.room===b.room))bad.push(`${d}: ${a.teacher} ${a.subject} مع ${b.teacher} ${b.subject}`)}))});
  if(bad.length)$('#hm').insertAdjacentHTML('afterbegin',`<div class="card badt">تعارض مواعيد<br>${bad.map(esc).join('<br>')}</div>`)};
+/* ---- مزامنة الجديد بس + أوفلاين + نسخة احتياطية ---- */
+let PERSIST=true,RAW;
+const ALL=['teachers','groups','students','payments','att','closings','payouts','months','requests','settings'];
+async function openDB(){const d=await login();RAW=d;
+ try{await d.enablePersistence({synchronizeTabs:true})}catch(e){PERSIST=false}
+ const now=()=>firebase.firestore.FieldValue.serverTimestamp();
+ return{collection:c=>d.collection(c),doc:p=>{const r=d.doc(p);return{set:o=>r.set({...o,u:now()}),update:o=>r.update({...o,u:now()})}}}}
+async function sync(c,f,q){const col=RAW.collection(c),key='sync_'+c,map=new Map();
+ let meta=null;try{meta=JSON.parse(localStorage.getItem(key))}catch(e){}
+ if(!PERSIST)meta=null;
+ const put=s=>s.docs.forEach(d=>map.set(d.id,{...d.data(),id:d.id}));
+ const emit=()=>{f([...map.values()]);draw()};
+ if(PERSIST&&meta){try{put(await col.get({source:'cache'}))}catch(e){}if(map.size<meta.n){meta=null;map.clear()}else emit()}
+ let last=meta?meta.last:0;
+ const query=meta?col.where('u','>',firebase.firestore.Timestamp.fromMillis(Math.max(0,meta.last-60000))):col;
+ query.onSnapshot({includeMetadataChanges:true},s=>{put(s);emit();
+  if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites){map.forEach(x=>{if(x.u&&x.u.toMillis)last=Math.max(last,x.u.toMillis())});try{localStorage.setItem(key,JSON.stringify({last,n:map.size}))}catch(e){}}},
+  ()=>{if(!q)toast('خطأ في تحميل '+c)})}
+const oldW=W;W=async f=>{if(navigator.onLine)return oldW(f);f().catch(()=>toast('عملية متحفظتش، راجعها'));toast('اتحفظ على الموبايل وهيترفع لما النت يرجع');return true};
+const netPay=doPay;doPay=async(s,g,m)=>{if(!navigator.onLine){toast('الدفع محتاج نت. متديش كود من دماغك');return}await netPay(s,g,m)};
+function save(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const cell=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+const csv=rows=>'\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');
+Object.assign(ACT,{
+ bkall:()=>save('salam-backup-'+ld()+'.json',JSON.stringify({teachers:T,groups:G,students:S,payments:P,att:A,closings:C,payouts:O,months:M}),'application/json'),
+ bkstu:()=>save('students-'+ld()+'.csv',csv([['الكود','الاسم','المرحلة','السنة','التليفون','المجموعات'],...S.map(s=>[s.code,s.name,s.stage,s.year,s.phone,(s.groups||[]).map(i=>gOf(i)?gn(gOf(i)):'').join(' | ')])]),'text/csv'),
+ bkpay:()=>save('payments-'+ld()+'.csv',csv([['التاريخ','الشهر','الطالب','المجموعة','المبلغ','الكود','ملغي'],...P.map(p=>[p.date,p.month,(S.find(s=>s.id===p.sid)||{}).name,gOf(p.gid)?gn(gOf(p.gid)):'',p.amount,p.code,p.void?'نعم':''])]),'text/csv'),
+ reload:()=>{ALL.forEach(c=>localStorage.removeItem('sync_'+c));location.reload()}});
+const bkUi=V.adm.ui;V.adm.ui=()=>bkUi()+'<div class="card"><h3>نسخة احتياطية</h3><button class="pr" data-a="bkall">تنزيل كل البيانات</button><button data-a="bkstu">الطلاب (Excel)</button><button data-a="bkpay">الدفعات (Excel)</button><button data-a="reload">إعادة تحميل كل البيانات من السيرفر</button></div>';
+const showNet=()=>{let n=$('#off');if(!n){$('#top').insertAdjacentHTML('beforeend','<span id="off"></span>');n=$('#off')}n.textContent=navigator.onLine?'':'⚠ من غير نت'};
+addEventListener('online',showNet);addEventListener('offline',showNet);showNet();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 (async()=>{const wt=setTimeout(()=>{if(!db)$('#app').innerHTML='<div class="card">لسه بيحمّل… لو طول، اتأكد إنك داخل بحساب Claude والمدير ضايفك.</div>'},10000);
- clearTimeout(wt);db=await login();
+ clearTimeout(wt);db=await openDB();
  if(!db){$('#app').innerHTML='<div class="card"><b>لازم تدخل بحساب Claude</b><p class="mu">افتح اللينك بعد تسجيل الدخول، والمدير لازم يضيفك كمشارك (Contributor).</p></div>';return}
- const sub=(c,f,q)=>db.collection(c).onSnapshot(s=>{f(s.docs.map(d=>({...d.data(),id:d.id})));draw()},()=>{if(!q)toast('خطأ في تحميل '+c)});
+ const sub=(c,f,q)=>sync(c,f,q);
  sub('groups',x=>G=x);sub('students',x=>S=x);sub('payments',x=>P=x);sub('att',x=>A=x);sub('closings',x=>C=x);sub('teachers',x=>T=x);sub('payouts',x=>O=x,1);sub('months',x=>M=x,1);sub('requests',x=>R=x,1);MGR=true;sub('settings',x=>CF=x,1);$('#net')&&$('#net').insertAdjacentHTML('beforebegin','<span class="mu">'+(MGR?'المدير':'السكرتارية')+'</span>');show('home')})();
 </script></body></html>
