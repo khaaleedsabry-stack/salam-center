@@ -146,7 +146,7 @@ adm:{ui:()=>`<div class="card"><h3>المدرسين (المدير)</h3><div clas
 <div class="card"><h3>إضافة مجموعة (المدير)</h3><select id="nt"></select>${gForm('n').replace(/^<select id="nt">.*?<\/select>/,'')}<button class="pr" data-a="addg">حفظ المجموعة</button></div><div id="gl"></div>
 <div class="card"><h3>إضافة طالب</h3><input id="sn" placeholder="اسم الطالب"><div class="row"><select id="ss" data-st="sy" data-all="0" data-d>${stOpts('')}</select><select id="sy" data-d>${yrOpts(STG[0],false,1)}</select></div><input id="sp" type="tel" placeholder="تليفون ولي الأمر"><div id="c1"></div><button class="pr" data-a="adds">إضافة</button></div>
 <div class="card"><h3>إضافة جماعية</h3><p class="mu">كل سطر: الاسم، المرحلة، السنة، التليفون (بفاصلة). اختار المجموعات الأول. متضيفش نفس القائمة مرتين.</p><textarea id="bt"></textarea><div id="c2"></div><button class="pr" data-a="bulk">إضافة الكل</button></div>`,draw:admDraw}};
-function show(t){tab=t;$('#nav').innerHTML=[['home','الرئيسية'],['pay','دفع'],['sch','الجدول'],['day','اليوم'],['rep','تقارير'],['adm','إدارة']].filter(([k])=>MGR||!['adm','rep'].includes(k)).map(([k,l])=>`<button data-a="tab" data-x="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
+function show(t){tab=t;$('#nav').innerHTML=[['home','الرئيسية'],['pay','دفع'],['sch','الجدول'],['day','اليوم'],['rep','تقارير'],['adm','إدارة']].filter(([k])=>MGR||k!=='rep').map(([k,l])=>`<button data-a="tab" data-x="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
  $('#app').innerHTML=V[t].ui();ready=true;V[t].init?V[t].init():V[t].draw()}
 const draw=()=>{if(ready)V[tab].draw()};
 
@@ -276,9 +276,14 @@ const bkUi=V.adm.ui;V.adm.ui=()=>bkUi()+'<div class="card"><h3>نسخة احتي
 const showNet=()=>{let n=$('#off');if(!n){$('#top').insertAdjacentHTML('beforeend','<span id="off"></span>');n=$('#off')}n.textContent=navigator.onLine?'':'⚠ من غير نت'};
 addEventListener('online',showNet);addEventListener('offline',showNet);showNet();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+/* ---- شاشة السكرتيرة ---- */
+const mgrUi=V.adm.ui,mgrDraw=V.adm.draw;
+V.adm.ui=()=>MGR?mgrUi():`<div class="card"><h3>إضافة طالب</h3><input id="sn" placeholder="اسم الطالب"><div class="row"><select id="ss" data-st="sy" data-all="0" data-d>${stOpts('')}</select><select id="sy" data-d>${yrOpts(STG[0],false,1)}</select></div><input id="sp" type="tel" placeholder="تليفون ولي الأمر"><div id="c1"></div><button class="pr" data-a="adds">إضافة</button></div>`;
+V.adm.draw=()=>{if(MGR)return mgrDraw();const st=$('#ss').value,yr=Number($('#sy').value)||0,c=$('#c1'),k=gKey()+st+yr;if(c.dataset.k!==k){c.innerHTML=gChecks(fit(st,yr),[],'c1');c.dataset.k=k}};
+new MutationObserver(()=>{if(MGR)return;const b=$('#nav [data-x="adm"]');if(b&&b.textContent!=='طالب جديد')b.textContent='طالب جديد'}).observe(document.body,{childList:true,subtree:true});
 (async()=>{const wt=setTimeout(()=>{if(!db)$('#app').innerHTML='<div class="card">لسه بيحمّل… لو طول، اتأكد إنك داخل بحساب Claude والمدير ضايفك.</div>'},10000);
  clearTimeout(wt);db=await openDB();
  if(!db){$('#app').innerHTML='<div class="card"><b>لازم تدخل بحساب Claude</b><p class="mu">افتح اللينك بعد تسجيل الدخول، والمدير لازم يضيفك كمشارك (Contributor).</p></div>';return}
  const sub=(c,f,q)=>sync(c,f,q);
- sub('groups',x=>G=x);sub('students',x=>S=x);sub('payments',x=>P=x);sub('att',x=>A=x);sub('closings',x=>C=x);sub('teachers',x=>T=x);sub('payouts',x=>O=x,1);sub('months',x=>M=x,1);sub('requests',x=>R=x,1);MGR=true;sub('settings',x=>CF=x,1);$('#net')&&$('#net').insertAdjacentHTML('beforebegin','<span class="mu">'+(MGR?'المدير':'السكرتارية')+'</span>');show('home')})();
+ sub('groups',x=>G=x);sub('students',x=>S=x);sub('payments',x=>P=x);sub('att',x=>A=x);sub('closings',x=>C=x);sub('teachers',x=>T=x);sub('payouts',x=>O=x,1);sub('months',x=>M=x,1);sub('requests',x=>R=x,1);MGR=(firebase.auth().currentUser.email||'').toLowerCase()==='ehabkhaled6z6z@gmail.com';sub('settings',x=>CF=x,1);$('#net')&&$('#net').insertAdjacentHTML('beforebegin','<span class="mu">'+(MGR?'المدير':'السكرتارية')+'</span>');show('home')})();
 </script></body></html>
