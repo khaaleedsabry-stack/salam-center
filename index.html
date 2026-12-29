@@ -30,6 +30,7 @@ body,input,select,textarea,button{font-family:Cairo,Tahoma,sans-serif}
 #top{background:var(--pr);color:var(--pt);padding:14px 16px;border-radius:0 0 18px 18px}#top .mu{color:var(--pt)}
 .ms{display:flex;gap:6px;overflow-x:auto}.ms button{width:auto;flex:none}
 .wa{display:block;text-align:center;background:#137a45;color:#fff;border-radius:10px;padding:10px;margin:6px 0;text-decoration:none;font-weight:700}.dr{display:grid;grid-template-columns:90px auto 1fr auto 1fr;gap:4px;align-items:center}.dr input{margin:2px 0}
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.qa button{margin:0;min-height:60px;font-weight:700}
 </style></head><body>
 <div id="top">متابعة سنتر الحاج سلام</div><main id="app"><p class="mu">جاري التحميل…</p></main><nav id="nav"></nav><div id="modal" hidden></div><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -281,6 +282,18 @@ const mgrUi=V.adm.ui,mgrDraw=V.adm.draw;
 V.adm.ui=()=>MGR?mgrUi():`<div class="card"><h3>إضافة طالب</h3><input id="sn" placeholder="اسم الطالب"><div class="row"><select id="ss" data-st="sy" data-all="0" data-d>${stOpts('')}</select><select id="sy" data-d>${yrOpts(STG[0],false,1)}</select></div><input id="sp" type="tel" placeholder="تليفون ولي الأمر"><div id="c1"></div><button class="pr" data-a="adds">إضافة</button></div>`;
 V.adm.draw=()=>{if(MGR)return mgrDraw();const st=$('#ss').value,yr=Number($('#sy').value)||0,c=$('#c1'),k=gKey()+st+yr;if(c.dataset.k!==k){c.innerHTML=gChecks(fit(st,yr),[],'c1');c.dataset.k=k}};
 new MutationObserver(()=>{if(MGR)return;const b=$('#nav [data-x="adm"]');if(b&&b.textContent!=='طالب جديد')b.textContent='طالب جديد'}).observe(document.body,{childList:true,subtree:true});
+/* ---- الرئيسية الجديدة + حساب السكرتيرة ---- */
+function lateList(){const m=mOf0(),L=[];S.filter(s=>s.status!=='out').forEach(s=>(s.groups||[]).forEach(i=>{const g=gOf(i);if(g&&!paidRec(s.id,i,m))L.push({s,g})}));return L}
+const mOf0=()=>ld().slice(0,7);
+const home3=V.home.draw;V.home.draw=()=>{home3();const t=ld(),L=lateList(),act=S.filter(s=>s.status!=='out').length,here=A.filter(a=>a.date===t).reduce((x,a)=>x+a.present.length,0);
+ const B=[['pay','💵 تسجيل دفع'],['adm',MGR?'⚙️ الإدارة':'➕ طالب جديد'],['sch','✅ حضور وغياب'],['day','🔒 تقفيل اليوم'],['chk','🔎 تحقق من كود'],['late','📋 المتأخرين']];if(MGR)B.push(['rep','📊 التقارير']);
+ $('#hm').insertAdjacentHTML('afterbegin',`<div class="qa">${B.map(([k,l])=>`<button data-a="quick" data-x="${k}">${l}</button>`).join('')}</div><div class="tiles"><div class="tile"><span class="mu">طلاب نشطين</span><b>${act}</b></div><div class="tile"><span class="mu">حضور النهاردة</span><b>${here}</b></div><div class="tile"><span class="mu">اشتراكات لم تسدد</span><b class="badt">${L.length}</b></div>${MGR?`<div class="tile"><span class="mu">قيمتها</span><b>${money(L.reduce((a,x)=>a+x.g.price,0))}</b></div>`:''}</div>`)};
+Object.assign(ACT,{quick:d=>{const k=d.x;if(k==='late'){const L=lateList();modal(`<h3>متأخرين ${mOf0()} (${L.length})</h3>${L.slice(0,100).map(x=>x.s.phone?wa(x.s.phone,`سنتر الحاج سلام\nتذكير بسداد اشتراك ${x.s.name} - ${x.g.subject} عن شهر ${mOf0()}`,x.s.name+' - '+x.g.subject):`<div class="mu">${esc(x.s.name)} - ${esc(x.g.subject)} (بدون رقم)</div>`).join('')}<button data-a="close">إغلاق</button>`);return}show(k==='chk'?'pay':k);if(k==='chk')$('#vc').focus()},
+ addsec:async()=>{const e=$('#sec').value.trim().toLowerCase();if(!/^[^@\s\/]+@[^@\s\/]+\.\w+$/.test(e))return toast('اكتب إيميل صحيح');if(await W(()=>db.doc('staff/'+e).set({role:'sec'}))){toast('اتضافت السكرتيرة');draw()}},
+ delsec:async d=>{if(await W(()=>RAW.doc('staff/'+d.x).delete()))draw()}});
+ADM.push('addsec','delsec');
+const ui4=V.adm.ui,dr4=V.adm.draw;V.adm.ui=()=>(MGR?'<div class="card"><h3>حساب السكرتيرة</h3><input id="sec" type="email" placeholder="إيميل السكرتيرة"><button class="pr" data-a="addsec">سماح بالدخول</button><div id="secs"></div></div>':'')+ui4();
+V.adm.draw=()=>{dr4();if(MGR)RAW.collection('staff').get().then(s=>{const el=$('#secs');if(el)el.innerHTML=s.docs.map(d=>`<div class="r"><span>${esc(d.id)}</span><button class="lk" data-a="delsec" data-x="${esc(d.id)}">إيقاف</button></div>`).join('')}).catch(()=>{})};
 (async()=>{const wt=setTimeout(()=>{if(!db)$('#app').innerHTML='<div class="card">لسه بيحمّل… لو طول، اتأكد إنك داخل بحساب Claude والمدير ضايفك.</div>'},10000);
  clearTimeout(wt);db=await openDB();
  if(!db){$('#app').innerHTML='<div class="card"><b>لازم تدخل بحساب Claude</b><p class="mu">افتح اللينك بعد تسجيل الدخول، والمدير لازم يضيفك كمشارك (Contributor).</p></div>';return}
